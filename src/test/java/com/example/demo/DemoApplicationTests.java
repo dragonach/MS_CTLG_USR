@@ -81,6 +81,33 @@ class DemoApplicationTests {
 	}
 
 	@Test
+	void rejectsMissingOutOfRangeAndMalformedRegistrationFields() throws Exception {
+		assertRegistrationRejected("""
+				{"name":null,"age":null,"username":null,"password":null}
+				""");
+		assertRegistrationRejected("""
+				{"name":"Test User","age":111,"username":"valid-user","password":"password123"}
+				""");
+		assertRegistrationRejected("""
+				{"name":"Test User","age":-1,"username":"valid-user","password":"password123"}
+				""");
+		assertRegistrationRejected("""
+				{"name":"<script>alert(1)</script>","age":30,"username":"valid-user","password":"password123"}
+				""");
+		assertRegistrationRejected("""
+				{"name":"Test User","age":30,"username":"admin' OR '1'='1","password":"password123"}
+				""");
+		org.junit.jupiter.api.Assertions.assertEquals(0, userRepository.count());
+
+		mockMvc.perform(post("/api/v1/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"name":"Test User","age":110,"username":"valid-user","password":"password123"}
+						"""))
+				.andExpect(status().isCreated());
+	}
+
+	@Test
 	void rejectsDuplicateUsernamesWithConflict() throws Exception {
 		register("duplicate-test");
 
@@ -159,6 +186,14 @@ class DemoApplicationTests {
 				.header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
+						{"name":"Updated User","age":null,"username":"crud-updated"}
+						"""))
+				.andExpect(status().isBadRequest());
+
+		mockMvc.perform(put("/api/v1/users/me")
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
 						{"name":"Updated User","age":31,"username":"crud-updated"}
 						"""))
 				.andExpect(status().isOk())
@@ -174,6 +209,14 @@ class DemoApplicationTests {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(createUserJson(username)))
 				.andExpect(status().isCreated());
+	}
+
+	private void assertRegistrationRejected(String requestBody) throws Exception {
+		mockMvc.perform(post("/api/v1/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestBody))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors").isArray());
 	}
 
 	private String authenticate(String username, String password) throws Exception {
